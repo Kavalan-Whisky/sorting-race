@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>排序演算法競速 Sorting Race</title>
+<meta name="description" content="12 種排序演算法視覺化競速：長條圖、音高音效、比較／交換計數、雙演算法對決與逐步模式。">
+<style>
+:root{--bg:#0b0f1a;--panel:#141b2e;--panel2:#1a2340;--line:#2a3560;--text:#e8ecf8;--muted:#9aa7c7;--accent:#ffb020;--accent2:#38e1c6;--danger:#ff5470;--ok:#3ddc84;--radius:14px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(1000px 500px at 80% -10%,#23306b 0,transparent 60%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.55;padding:14px;max-width:1180px;margin:0 auto}
+h1{font-size:clamp(1.5rem,5vw,2.4rem);letter-spacing:.02em}
+h1 .en{color:var(--accent)}
+.sub{color:var(--muted);margin:4px 0 14px;font-size:.95rem}
+.panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:14px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{font-size:.82rem;color:var(--muted);display:block;margin-bottom:5px}
+select,input[type=range]{width:100%;accent-color:var(--accent)}
+select{background:#0d1330;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px;font-size:.95rem}
+.val{color:var(--accent);font-weight:700}
+.btnrow{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+button{background:#232e57;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 16px;font-size:.95rem;cursor:pointer;min-height:44px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#1a1200;font-weight:800;border-color:var(--accent)}
+button.on{background:var(--accent2);color:#03251f;font-weight:800;border-color:var(--accent2)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.seg{display:flex;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0}
+.arenas{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:820px){.arenas.race{grid-template-columns:1fr 1fr}}
+.arena{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+.arena.winner{border-color:var(--ok);box-shadow:0 0 0 2px rgba(61,220,132,.35)}
+.arena h2{font-size:1.05rem;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.badge{font-size:.75rem;color:#03251f;background:var(--ok);border-radius:99px;padding:2px 10px;font-weight:800;display:none}
+.winner .badge{display:inline-block}
+canvas.bars{width:100%;height:300px;display:block;background:#080d1e;border-radius:10px;margin-top:9px}
+@media(max-width:560px){canvas.bars{height:210px}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;text-align:center}
+.stat{background:#0d1330;border:1px solid var(--line);border-radius:10px;padding:7px 2px}
+.stat b{display:block;font-size:1.05rem;color:var(--accent2);font-variant-numeric:tabular-nums}
+.stat span{font-size:.72rem;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--muted);font-size:.82rem;margin-top:10px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:600}
+#banner{font-size:1.05rem;font-weight:800;color:var(--accent);min-height:1.6em;margin-bottom:10px}
+.desc{color:var(--muted);font-size:.92rem}
+footer{color:var(--muted);font-size:.8rem;border-top:1px solid var(--line);padding:14px 2px 26px;margin-top:6px}
+:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+<h1>🏁 排序演算法競速 <span class="en">Sorting Race</span></h1>
+<p class="sub">12 種真實排序演算法以產生器（generator）逐步執行：長條高度是數值、音高隨數值升降；可單獨觀看，也可讓兩種演算法在同一份資料上正面對決。</p>
+</header>
+
+<section class="panel" aria-label="控制面板">
+<div class="controls">
+<div><label>模式</label><div class="seg" role="group" aria-label="模式切換">
+<button id="modeSingle" class="on" type="button">單一觀看</button><button id="modeRace" type="button">雙人競速</button></div></div>
+<div><label for="algoA">演算法 A</label><select id="algoA"></select></div>
+<div id="algoBWrap" hidden><label for="algoB">演算法 B</label><select id="algoB"></select></div>
+<div><label for="pattern">資料型態</label><select id="pattern">
+<option value="random">隨機</option><option value="nearly">近乎排序</option>
+<option value="reversed">反轉（遞減）</option><option value="fewUnique">少數獨特值</option>
+<option value="sorted">已排序</option></select></div>
+<div><label for="size">陣列大小 <span class="val" id="sizeVal">60</span></label>
+<input type="range" id="size" min="10" max="150" value="60" step="5"></div>
+<div><label for="speed">速度 <span class="val" id="speedVal"></span> 步/秒</label>
+<input type="range" id="speed" min="0" max="100" value="55"></div>
+</div>
+<div class="btnrow">
+<button id="playBtn" class="primary" type="button">▶ 開始</button>
+<button id="stepBackBtn" type="button">⏮ 上一步</button>
+<button id="stepBtn" type="button">下一步 ⏭</button>
+<button id="shuffleBtn" type="button">🔀 重新洗牌</button>
+<button id="soundBtn" class="on" type="button" aria-pressed="true">🔊 音效開</button>
+</div>
+<p class="desc" style="margin-top:10px">逐步模式：暫停後按「下一步」逐一執行比較／交換事件；「上一步」會從頭重播產生器到前一步（產生器無法倒轉，故以重播實現）。</p>
+</section>
+
+<p id="banner" role="status" aria-live="polite"></p>
+<main class="arenas" id="arenas"></main>
+
+<section class="panel" style="margin-top:14px">
+<h2 style="font-size:1.05rem;margin-bottom:8px">演算法資訊</h2>
+<div style="overflow-x:auto"><table id="infoTable"><thead><tr>
+<th>演算法</th><th>最佳</th><th>平均</th><th>最差</th><th>額外空間</th><th>穩定</th><th>說明</th>
+</tr></thead><tbody></tbody></table></div>
+<div class="legend">
+<span><i class="sw" style="background:#5b8cff"></i>一般</span>
+<span><i class="sw" style="background:#ffd23f"></i>比較中</span>
+<span><i class="sw" style="background:#ff5470"></i>交換／寫入</span>
+<span><i class="sw" style="background:#3ddc84"></i>已就位</span>
+</div>
+</section>
+
+<footer>
+<p>免責聲明：本站為非營利教育／資訊用途的演算法視覺化工具，執行時間受裝置效能與動畫步速影響，比較與交換次數才是演算法成本的客觀指標；競速結果不代表在所有資料分布下的優劣。所有運算皆在本機瀏覽器執行，不上傳任何資料。</p>
+</footer>
+
+<script>
+'use strict';
+/* ---------- core: sorting generators ----------
+   Each algorithm is a generator mutating array `a` in place and yielding
+   events {type:'compare'|'swap'|'write', i, j}. stats counts are exact. */
+function newStats(){return{comparisons:0,swaps:0,writes:0};}
+function* cmp(a,i,j,st){st.comparisons++;yield{type:'compare',i:i,j:j};return a[i]-a[j];}
+function* swap(a,i,j,st){if(i===j)return;var t=a[i];a[i]=a[j];a[j]=t;st.swaps++;yield{type:'swap',i:i,j:j};}
+function* write(a,i,v,st){a[i]=v;st.writes++;yield{type:'write',i:i,j:i};}
+
+function* bubble(a,st){for(var end=a.length-1;end>0;end--){var any=false;
+  for(var i=0;i<end;i++){if((yield* cmp(a,i,i+1,st))>0){yield* swap(a,i,i+1,st);any=true;}}
+  if(!any)break;}}
+function* selection(a,st){for(var i=0;i<a.length-1;i++){var m=i;
+  for(var j=i+1;j<a.length;j++){if((yield* cmp(a,j,m,st))<0)m=j;}
+  yield* swap(a,i,m,st);}}
+function* insertion(a,st){for(var i=1;i<a.length;i++){var j=i;
+  while(j>0&&(yield* cmp(a,j-1,j,st))>0){yield* swap(a,j-1,j,st);j--;}}}
+function* mergeSort(a,st){yield* mergeRec(a,0,a.length,st);}
+function* mergeRec(a,lo,hi,st){if(hi-lo<2)return;var mid=(lo+hi)>>1;
+  yield* mergeRec(a,lo,mid,st);yield* mergeRec(a,mid,hi,st);
+  var left=a.slice(lo,mid),right=a.slice(mid,hi),i=0,j=0,k=lo;
+  while(i<left.length&&j<right.length){st.comparisons++;
+    yield{type:'compare',i:lo+i,j:mid+j};
+    yield* write(a,k++,left[i]<=right[j]?left[i++]:right[j++],st);}
+  while(i<left.length)yield* write(a,k++,left[i++],st);
+  while(j<right.length)yield* write(a,k++,right[j++],st);}
+function* quick(a,st){yield* quickRec(a,0,a.length-1,st);}
+function* quickRec(a,lo,hi,st){if(lo>=hi)return;
+  var mid=(lo+hi)>>1; /* median-of-three pivot, moved to hi */
+  if((yield* cmp(a,mid,lo,st))<0)yield* swap(a,mid,lo,st);
+  if((yield* cmp(a,hi,lo,st))<0)yield* swap(a,hi,lo,st);
+  if((yield* cmp(a,hi,mid,st))<0)yield* swap(a,hi,mid,st);
+  yield* swap(a,mid,hi,st);
+  var pivot=a[hi],i=lo;
+  for(var j=lo;j<hi;j++){st.comparisons++;yield{type:'compare',i:j,j:hi};
+    if(a[j]<pivot){yield* swap(a,i,j,st);i++;}}
+  yield* swap(a,i,hi,st);
+  yield* quickRec(a,lo,i-1,st);yield* quickRec(a,i+1,hi,st);}
+function* heap(a,st){var n=a.length;
+  for(var i=(n>>1)-1;i>=0;i--)yield* sift(a,i,n,st);
+  for(var end=n-1;end>0;end--){yield* swap(a,0,end,st);yield* sift(a,0,end,st);}}
+function* sift(a,root,size,st){var i=root;for(;;){var l=2*i+1,r=l+1,m=i;
+  if(l<size&&(yield* cmp(a,l,m,st))>0)m=l;
+  if(r<size&&(yield* cmp(a,r,m,st))>0)m=r;
+  if(m===i)break;yield* swap(a,i,m,st);i=m;}}
+function* shell(a,st){var gaps=[701,301,132,57,23,10,4,1]; /* Ciura sequence */
+  for(var g=0;g<gaps.length;g++){var gap=gaps[g];if(gap>=a.length)continue;
+    for(var i=gap;i<a.length;i++){var j=i;
+      while(j>=gap&&(yield* cmp(a,j-gap,j,st))>0){yield* swap(a,j-gap,j,st);j-=gap;}}}}
+function* counting(a,st){if(!a.length)return;var max=Math.max.apply(null,a),min=Math.min.apply(null,a);
+  var cnt=new Array(max-min+1).fill(0),i;
+  for(i=0;i<a.length;i++)cnt[a[i]-min]++;
+  var k=0;for(var v=min;v<=max;v++)while(cnt[v-min]-->0)yield* write(a,k++,v,st);}
+function* radix(a,st){if(!a.length)return;var max=Math.max.apply(null,a);
+  for(var exp=1;Math.floor(max/exp)>0;exp*=10){
+    var cnt=new Array(10).fill(0),out=new Array(a.length),i;
+    for(i=0;i<a.length;i++)cnt[Math.floor(a[i]/exp)%10]++;
+    for(i=1;i<10;i++)cnt[i]+=cnt[i-1];
+    for(i=a.length-1;i>=0;i--){var d=Math.floor(a[i]/exp)%10;out[--cnt[d]]=a[i];}
+    for(i=0;i<a.length;i++)yield* write(a,i,out[i],st);}}
+function* cocktail(a,st){var lo=0,hi=a.length-1;
+  while(lo<hi){var any=false,i;
+    for(i=lo;i<hi;i++)if((yield* cmp(a,i,i+1,st))>0){yield* swap(a,i,i+1,st);any=true;}
+    hi--;if(!any)break;any=false;
+    for(i=hi;i>lo;i--)if((yield* cmp(a,i-1,i,st))>0){yield* swap(a,i-1,i,st);any=true;}
+    lo++;if(!any)break;}}
+function* gnome(a,st){var i=0;while(i<a.length){
+  if(i===0||(yield* cmp(a,i-1,i,st))<=0)i++;
+  else{yield* swap(a,i-1,i,st);i--;}}}
+function* oddEven(a,st){var sorted=false;
+  while(!sorted){sorted=true;var i;
+    for(i=1;i+1<a.length;i+=2)if((yield* cmp(a,i,i+1,st))>0){yield* swap(a,i,i+1,st);sorted=false;}
+    for(i=0;i+1<a.length;i+=2)if((yield* cmp(a,i,i+1,st))>0){yield* swap(a,i,i+1,st);sorted=false;}}}
+
+var ALGORITHMS={
+ bubble:{name:'氣泡排序',en:'Bubble',fn:bubble,best:'O(n)',avg:'O(n²)',worst:'O(n²)',space:'O(1)',stable:true,desc:'相鄰兩兩比較，大的往後冒；有提前結束。'},
+ selection:{name:'選擇排序',en:'Selection',fn:selection,best:'O(n²)',avg:'O(n²)',worst:'O(n²)',space:'O(1)',stable:false,desc:'每輪找出最小值放到前面，交換次數最少。'},
+ insertion:{name:'插入排序',en:'Insertion',fn:insertion,best:'O(n)',avg:'O(n²)',worst:'O(n²)',space:'O(1)',stable:true,desc:'像整理撲克牌，近乎排序時極快。'},
+ merge:{name:'合併排序',en:'Merge',fn:mergeSort,best:'O(n log n)',avg:'O(n log n)',worst:'O(n log n)',space:'O(n)',stable:true,desc:'分而治之再合併，穩定且保證 n log n。'},
+ quick:{name:'快速排序',en:'Quick',fn:quick,best:'O(n log n)',avg:'O(n log n)',worst:'O(n²)',space:'O(log n)',stable:false,desc:'三者取中樞紐分割，實務上通常最快。'},
+ heap:{name:'堆積排序',en:'Heap',fn:heap,best:'O(n log n)',avg:'O(n log n)',worst:'O(n log n)',space:'O(1)',stable:false,desc:'先建最大堆，再逐一取出最大值。'},
+ shell:{name:'希爾排序',en:'Shell',fn:shell,best:'O(n log n)',avg:'≈O(n^1.3)',worst:'O(n²)',space:'O(1)',stable:false,desc:'插入排序的跳躍版，使用 Ciura 間隔序列。'},
+ counting:{name:'計數排序',en:'Counting',fn:counting,best:'O(n+k)',avg:'O(n+k)',worst:'O(n+k)',space:'O(k)',stable:true,desc:'不比較，數每個值出現幾次再依序寫回。'},
+ radix:{name:'基數排序',en:'Radix',fn:radix,best:'O(d(n+k))',avg:'O(d(n+k))',worst:'O(d(n+k))',space:'O(n+k)',stable:true,desc:'由個位數到高位逐位穩定分桶（LSD）。'},
+ cocktail:{name:'雞尾酒排序',en:'Cocktail',fn:cocktail,best:'O(n)',avg:'O(n²)',worst:'O(n²)',space:'O(1)',stable:true,desc:'氣泡雙向進行，烏龜元素也能快速歸位。'},
+ gnome:{name:'侏儒排序',en:'Gnome',fn:gnome,best:'O(n)',avg:'O(n²)',worst:'O(n²)',space:'O(1)',stable:true,desc:'像花園侏儒：順序對就前進，錯就交換後退。'},
+ oddEven:{name:'奇偶排序',en:'Odd-Even',fn:oddEven,best:'O(n)',avg:'O(n²)',worst:'O(n²)',space:'O(1)',stable:true,desc:'奇數對與偶數對交替比較，適合平行化。'}
+};
+var PATTERNS=['random','nearly','reversed','fewUnique','sorted'];
+
+function generateArray(n,pattern,rng){
+  rng=rng||Math.random;var a=[],i;
+  if(n<=0)return a;
+  if(pattern==='fewUnique'){var vals=[15,35,55,75,95];
+    for(i=0;i<n;i++)a.push(vals[Math.floor(rng()*vals.length)]);return a;}
+  for(i=0;i<n;i++)a.push(5+Math.floor((i/Math.max(1,n-1))*95)); /* 5..100 ramp */
+  if(pattern==='sorted')return a;
+  if(pattern==='reversed')return a.reverse();
+  if(pattern==='nearly'){var swaps=Math.max(1,Math.round(n*0.08));
+    for(i=0;i<swaps;i++){var x=Math.floor(rng()*n),y=Math.floor(rng()*n);var t=a[x];a[x]=a[y];a[y]=t;}
+    return a;}
+  for(i=n-1;i>0;i--){var j=Math.floor(rng()*(i+1));var u=a[i];a[i]=a[j];a[j]=u;} /* Fisher-Yates */
+  return a;
+}
+function isSorted(a){for(var i=1;i<a.length;i++)if(a[i-1]>a[i])return false;return true;}
+
+function createRacer(algoId,initial){
+  var arr=initial.slice(),st=newStats();
+  return{algo:algoId,arr:arr,stats:st,gen:ALGORITHMS[algoId].fn(arr,st),
+    done:false,highlight:null,steps:0,finishOrder:0,sweep:-1};
+}
+function advanceRacer(r,maxSteps){
+  var n=0;
+  while(n<maxSteps&&!r.done){
+    var nx=r.gen.next();
+    if(nx.done){r.done=true;r.highlight=null;r.sweep=0;break;}
+    r.highlight=nx.value;r.steps++;n++;
+  }
+  return n;
+}
+function runToCompletion(algoId,initial){
+  var r=createRacer(algoId,initial);
+  while(!r.done)advanceRacer(r,100000);
+  return{arr:r.arr,stats:r.stats,steps:r.steps};
+}
+function pitchForValue(v){return 180*Math.pow(2,(v/100)*2.2);} /* 180Hz..~830Hz */
+
+/* ---------- app state / UI ---------- */
+var state={mode:'single',pattern:'random',size:60,speedSlider:55,sound:true,
+  playing:false,initial:[],racers:[],stepCount:0,finishCounter:0,winner:null};
+function stepsPerSecond(){return Math.max(1,Math.round(2*Math.pow(2500,state.speedSlider/100)));}
+
+var $=function(id){return document.getElementById(id);};
+var audioCtx=null,lastBeep=0;
+function beep(v){
+  if(!state.sound)return;
+  var now=(typeof performance!=='undefined'?performance.now():Date.now());
+  if(now-lastBeep<24)return;lastBeep=now;
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    if(!audioCtx)audioCtx=new AC();
+    if(audioCtx.state==='suspended'&&audioCtx.resume)audioCtx.resume();
+    var o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type='sine';o.frequency.value=pitchForValue(v);
+    g.gain.value=0.05;
+    if(g.gain.setValueAtTime)g.gain.setValueAtTime(0.05,audioCtx.currentTime);
+    if(g.gain.exponentialRampToValueAtTime)
+      g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.09);
+    o.connect(g);g.connect(audioCtx.destination);
+    o.start();o.stop(audioCtx.currentTime+0.1);
+  }catch(e){/* audio unavailable: stay silent */}
+}
+
+function buildArenas(){
+  var wrap=$('arenas');wrap.innerHTML='';
+  wrap.className='arenas'+(state.mode==='race'?' race':'');
+  state.racers.forEach(function(r,idx){
+    var meta=ALGORITHMS[r.algo];
+    var sec=document.createElement('section');sec.className='arena';sec.id='arena'+idx;
+    sec.innerHTML='<h2><span>'+meta.name+' <small style="color:var(--muted)">'+meta.en+'</small></span>'+
+      '<span class="badge">🏆 勝出</span></h2>'+
+      '<canvas class="bars" width="640" height="300" aria-label="'+meta.name+'長條圖"></canvas>'+
+      '<div class="stats">'+
+      '<div class="stat"><b data-k="comparisons">0</b><span>比較</span></div>'+
+      '<div class="stat"><b data-k="swaps">0</b><span>交換</span></div>'+
+      '<div class="stat"><b data-k="writes">0</b><span>寫入</span></div>'+
+      '<div class="stat"><b data-k="steps">0</b><span>步數</span></div></div>';
+    wrap.appendChild(sec);
+  });
+}
+function drawRacer(idx){
+  var r=state.racers[idx],sec=$('arena'+idx);if(!sec)return;
+  sec.classList.toggle('winner',state.winner===idx);
+  sec.querySelectorAll('[data-k]').forEach(function(el){
+    var k=el.getAttribute('data-k');
+    el.textContent=(k==='steps'?r.steps:r.stats[k]).toLocaleString();
+  });
+  var cv=sec.querySelector('canvas'),ctx=null;
+  try{ctx=cv.getContext&&cv.getContext('2d');}catch(e){ctx=null;}
+  if(!ctx)return;
+  var W=cv.width,H=cv.height,n=r.arr.length,bw=W/n;
+  ctx.fillStyle='#080d1e';ctx.fillRect(0,0,W,H);
+  for(var i=0;i<n;i++){
+    var h=(r.arr[i]/100)*(H-14),color='#5b8cff';
+    if(r.done&&r.sweep>=i)color='#3ddc84';
+    else if(r.highlight&&(r.highlight.i===i||r.highlight.j===i))
+      color=r.highlight.type==='compare'?'#ffd23f':'#ff5470';
+    ctx.fillStyle=color;
+    ctx.fillRect(i*bw+0.5,H-h,Math.max(1,bw-1),h);
+  }
+}
+function drawAll(){state.racers.forEach(function(_,i){drawRacer(i);});}
+
+function reset(newData){
+  state.playing=false;state.stepCount=0;state.finishCounter=0;state.winner=null;
+  if(newData||!state.initial.length)
+    state.initial=generateArray(state.size,state.pattern);
+  var ids=state.mode==='race'?[$('algoA').value,$('algoB').value]:[$('algoA').value];
+  state.racers=ids.map(function(id){return createRacer(id,state.initial);});
+  $('banner').textContent='';
+  $('playBtn').textContent='▶ 開始';
+  buildArenas();drawAll();renderInfo();
+}
+function checkFinish(){
+  state.racers.forEach(function(r,idx){
+    if(r.done&&!r.finishOrder){
+      r.finishOrder=++state.finishCounter;
+      if(state.mode==='race'&&state.winner===null){
+        state.winner=idx;
+        $('banner').textContent='🏆 '+ALGORITHMS[r.algo].name+' 先完成！（比較 '+
+          r.stats.comparisons.toLocaleString()+' 次、交換 '+r.stats.swaps.toLocaleString()+' 次）';
+      }
+    }
+  });
+  if(state.racers.every(function(r){return r.done;})){
+    state.playing=false;$('playBtn').textContent='↻ 再跑一次';
+    if(state.mode==='single'){
+      var r=state.racers[0];
+      $('banner').textContent='✅ '+ALGORITHMS[r.algo].name+' 完成：比較 '+
+        r.stats.comparisons.toLocaleString()+'、交換 '+r.stats.swaps.toLocaleString()+
+        '、寫入 '+r.stats.writes.toLocaleString()+'，共 '+r.steps.toLocaleString()+' 步。';
+    }
+  }
+}
+function stepOnce(count){
+  count=count||1;var moved=0;
+  for(var s=0;s<count;s++){
+    var any=false;
+    state.racers.forEach(function(r){
+      if(!r.done){advanceRacer(r,1);any=true;
+        if(r.highlight)beep(r.arr[r.highlight.i]);}
+    });
+    if(!any)break;
+    state.stepCount++;moved++;
+  }
+  checkFinish();drawAll();
+  return moved;
+}
+function stepBack(){
+  if(state.stepCount<=0)return 0;
+  state.playing=false;$('playBtn').textContent='▶ 繼續';
+  var target=state.stepCount-1,ids=state.racers.map(function(r){return r.algo;});
+  state.racers=ids.map(function(id){return createRacer(id,state.initial);});
+  state.finishCounter=0;state.winner=null;state.stepCount=0;
+  var soundWas=state.sound;state.sound=false;
+  while(state.stepCount<target)stepOnce(1);
+  state.sound=soundWas;
+  if(target===0){state.racers.forEach(function(r){r.highlight=null;});}
+  checkFinish();drawAll();
+  return state.stepCount;
+}
+var rafId=null,lastTs=0,acc=0;
+function loop(ts){
+  if(!state.playing)return;
+  if(lastTs)acc+=(ts-lastTs)/1000*stepsPerSecond();
+  lastTs=ts;
+  var n=Math.floor(acc);acc-=n;
+  if(n>0)stepOnce(Math.min(n,20000));
+  /* green sweep after finish */
+  var sweeping=false;
+  state.racers.forEach(function(r){
+    if(r.done&&r.sweep<r.arr.length){r.sweep+=Math.max(1,Math.ceil(r.arr.length/40));sweeping=true;}
+  });
+  if(sweeping)drawAll();
+  if(state.playing||sweeping)rafId=requestAnimationFrame(loop);
+  else{lastTs=0;acc=0;}
+}
+function play(){
+  if(state.racers.every(function(r){return r.done;}))reset(false);
+  state.playing=true;$('playBtn').textContent='⏸ 暫停';
+  lastTs=0;acc=0;
+  if(typeof requestAnimationFrame==='function')rafId=requestAnimationFrame(loop);
+}
+function pause(){
+  state.playing=false;$('playBtn').textContent='▶ 繼續';
+  if(rafId&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(rafId);
+}
+function renderInfo(){
+  var ids=state.mode==='race'?[$('algoA').value,$('algoB').value]:[$('algoA').value];
+  var tb=document.querySelector('#infoTable tbody');tb.innerHTML='';
+  ids.forEach(function(id){var m=ALGORITHMS[id],tr=document.createElement('tr');
+    tr.innerHTML='<td><b>'+m.name+'</b> '+m.en+'</td><td>'+m.best+'</td><td>'+m.avg+'</td><td>'+
+      m.worst+'</td><td>'+m.space+'</td><td>'+(m.stable?'是':'否')+'</td><td>'+m.desc+'</td>';
+    tb.appendChild(tr);});
+}
+function setMode(mode){
+  state.mode=mode;
+  $('modeSingle').classList.toggle('on',mode==='single');
+  $('modeRace').classList.toggle('on',mode==='race');
+  $('algoBWrap').hidden=mode!=='race';
+  reset(false);
+}
+function init(){
+  ['algoA','algoB'].forEach(function(id){
+    var sel=$(id);
+    Object.keys(ALGORITHMS).forEach(function(k){
+      var o=document.createElement('option');o.value=k;
+      o.textContent=ALGORITHMS[k].name+' '+ALGORITHMS[k].en;sel.appendChild(o);
+    });
+  });
+  $('algoA').value='quick';$('algoB').value='bubble';
+  $('speedVal').textContent=stepsPerSecond().toLocaleString();
+  $('modeSingle').addEventListener('click',function(){setMode('single');});
+  $('modeRace').addEventListener('click',function(){setMode('race');});
+  $('algoA').addEventListener('change',function(){reset(false);});
+  $('algoB').addEventListener('change',function(){reset(false);});
+  $('pattern').addEventListener('change',function(){state.pattern=this.value;reset(true);});
+  $('size').addEventListener('input',function(){
+    state.size=+this.value;$('sizeVal').textContent=this.value;reset(true);});
+  $('speed').addEventListener('input',function(){
+    state.speedSlider=+this.value;
+    $('speedVal').textContent=stepsPerSecond().toLocaleString();});
+  $('playBtn').addEventListener('click',function(){
+    state.playing?pause():play();});
+  $('stepBtn').addEventListener('click',function(){pause();stepOnce(1);});
+  $('stepBackBtn').addEventListener('click',stepBack);
+  $('shuffleBtn').addEventListener('click',function(){reset(true);});
+  $('soundBtn').addEventListener('click',function(){
+    state.sound=!state.sound;
+    this.textContent=state.sound?'🔊 音效開':'🔇 已靜音';
+    this.classList.toggle('on',state.sound);
+    this.setAttribute('aria-pressed',String(state.sound));});
+  reset(true);
+}
+init();
+
+window.__app={ALGORITHMS:ALGORITHMS,PATTERNS:PATTERNS,generateArray:generateArray,
+  isSorted:isSorted,createRacer:createRacer,advanceRacer:advanceRacer,
+  runToCompletion:runToCompletion,pitchForValue:pitchForValue,
+  stepsPerSecond:stepsPerSecond,state:state,reset:reset,stepOnce:stepOnce,
+  stepBack:stepBack,setMode:setMode,play:play,pause:pause,beep:beep};
+</script>
+</body>
+</html>
